@@ -201,11 +201,68 @@ function stageSkyline(world) {
 }
 
 /**
+ * The v4 cover ("grand finale"): the proven v2 bridge, stretched across
+ * more of the frame, with the Skyhook spire toppled at the far left, a bomb
+ * going off at the far right just as the cart reaches the flag, the
+ * wrecking ball mid-swing, two crates on the deck and a second ball
+ * dropping high. Target: SCORE 620 (Skyhook +150, BOOM +100, level clear
+ * +220 at 2 stars, Bridge +150), 2/3 challenges, two fresh popups.
+ *
+ * Timing (measured, deterministic at seed 1): the cart reaches x=900 ~93
+ * steps after release and finishes ~109 steps after release. The bomb goes
+ * in 10 steps after release, so its 1.5 s fuse (90 steps) goes off ~9
+ * steps before the cart finishes — the "+100 BOOM!" popup and the debris
+ * are still fresh in the captured frame, and the blast (280 px) never
+ * reaches the bridge (its right end is 300 px from the bomb). A
+ * bomb-launched Moonshot was ruled out first: the blast's shove tops out
+ * near 430 px/s, so a ball can rise only ~67 px — it can never climb from
+ * inside the blast to the sky line at y=140.
+ */
+function stageFinale(world) {
+  world.reset(0);
+  // Long steel deck + wood under-truss: v2's topology stretched (the deck
+  // spans 400-920 instead of 540-780), same 9 budget.
+  world.placeBeam(400, 658, 660, 658, 'steel');
+  world.placeBeam(660, 658, 920, 658, 'steel');
+  world.placeBeam(400, 658, 530, 706, 'wood');
+  world.placeBeam(530, 706, 660, 658, 'wood');
+  world.placeBeam(660, 658, 790, 706, 'wood');
+  world.placeBeam(790, 706, 920, 658, 'wood');
+  world.placeBeam(530, 706, 790, 706, 'wood');
+  // Skyhook spire: a stack leaning left at the far left, its top past the
+  // sky line (y < 140). It completes Skyhook on the first running step,
+  // then topples left onto the near bank, clear of the cart.
+  world.placeBeam(200, 664, 190, 490, 'wood');
+  world.placeBeam(190, 490, 180, 315, 'wood');
+  world.placeBeam(180, 315, 170, 120, 'wood');
+  world.releaseCart();
+  // The bomb goes in 10 steps after release: it goes off ~9 steps before
+  // the cart finishes, so the boom is fresh in the frame.
+  runFor(world, 10);
+  world.placeBomb(1220, 630);
+  // Cart most of the way home, then the wrecker swings in and two crates
+  // land on the deck behind the cart (it has already passed them).
+  runFor(world, 700, () => {
+    const cart = world.state.cart;
+    return cart && (cart.corners[0].x + cart.corners[1].x) / 2 >= 900;
+  });
+  world.placeWrecker(1120);
+  world.placeCrate(610, 630);
+  world.placeCrate(650, 630);
+  runFor(world, 700, () => world.state.cart && world.state.cart.done);
+  // Second ball dropping high at the right, caught mid-fall.
+  world.placeBall(1180, 170);
+  runFor(world, 5);
+  return { screen: SCREEN_PLAY, best: 0 };
+}
+
+/**
  * Set `world` to the named scene (skyline, bridge, tower, collapse or
  * sandbox; any other name is the bridge) and return the screen to draw over
  * it and the best score to show.
  */
 export function stageShot(name, world) {
+  if (name === 'finale') return stageFinale(world);
   if (name === 'skyline') return stageSkyline(world);
   if (name === 'tower') return stageTower(world);
   if (name === 'collapse') return stageCollapse(world);
