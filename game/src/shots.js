@@ -15,90 +15,130 @@ function runFor(world, maxSteps, until) {
   }
 }
 
-/** A truss bridge over the gap, the cart released and caught mid-crossing. */
+/**
+ * The cover: a wood under-truss bridge (the deck braced from below, the only
+ * truss this engine holds), the cart rolling home to the flag, the wrecking
+ * ball swinging in from the right. The level is finished first, so the HUD
+ * shows a real score and two stars. (A peaked top chord was tried and
+ * dropped: it pulls the deck ends together and the bridge folds.)
+ */
 function stageBridge(world) {
   world.reset(0);
-  const deck = 658;
-  // Deck.
-  world.placeBeam(540, deck, 660, deck, 'steel');
-  world.placeBeam(660, deck, 780, deck, 'steel');
-  // Triangular truss underneath: two triangles sharing the middle joint.
-  world.placeBeam(540, deck, 640, 706, 'steel');
-  world.placeBeam(640, 706, 660, deck, 'steel');
-  world.placeBeam(660, deck, 720, 706, 'steel');
-  world.placeBeam(720, 706, 780, deck, 'steel');
-  world.placeBeam(640, 706, 720, 706, 'steel');
+  // Steel deck, wood under-truss: two triangles and a bottom chord, 9 budget.
+  world.placeBeam(540, 658, 660, 658, 'steel');
+  world.placeBeam(660, 658, 780, 658, 'steel');
+  world.placeBeam(540, 658, 640, 706, 'wood');
+  world.placeBeam(640, 706, 660, 658, 'wood');
+  world.placeBeam(660, 658, 720, 706, 'wood');
+  world.placeBeam(720, 706, 780, 658, 'wood');
+  world.placeBeam(640, 706, 720, 706, 'wood');
   world.releaseCart();
-  runFor(world, 420, () => {
+  // Let the cart get most of the way home, then swing the ball in while it
+  // finishes — so the frame catches the cart at the flag, not parked at the
+  // far edge, and the ball already mid-swing.
+  runFor(world, 700, () => {
     const cart = world.state.cart;
-    if (!cart) return true;
-    const cx = (cart.corners[0].x + cart.corners[1].x) / 2;
-    return cx >= 640;
+    return cart && (cart.corners[0].x + cart.corners[1].x) / 2 >= 900;
   });
+  world.placeWrecker(1120);
+  runFor(world, 700, () => world.state.cart && world.state.cart.done);
+  runFor(world, 5);
   return { screen: SCREEN_PLAY, best: 0 };
 }
 
-/** An A-frame tower past the star line, the wrecking ball mid-swing at it. */
+/**
+ * A vertical scaffold tower with X-bracing and a spire past the sky line,
+ * the wrecking ball mid-swing at it, the hold timer counting down. Tall
+ * leaning truss towers buckle in this engine, so the legs are vertical and
+ * the frame is caught early — before the ball lands.
+ */
 function stageTower(world) {
   world.reset(1);
-  // Legs: two segments a side, meeting at the apex above the star line.
-  world.placeBeam(560, 664, 640, 450, 'wood');
-  world.placeBeam(640, 450, 660, 200, 'wood');
-  world.placeBeam(760, 664, 680, 450, 'wood');
-  world.placeBeam(680, 450, 660, 200, 'wood');
-  // Cross brace and diagonals.
-  world.placeBeam(599, 560, 721, 560, 'wood');
-  world.placeBeam(599, 560, 672, 350, 'wood');
-  world.placeBeam(721, 560, 648, 350, 'wood');
+  // Vertical legs, two bays a side; top chord split so the spire shares a joint.
+  world.placeBeam(520, 664, 520, 520, 'wood');
+  world.placeBeam(520, 520, 520, 380, 'wood');
+  world.placeBeam(680, 664, 680, 520, 'wood');
+  world.placeBeam(680, 520, 680, 380, 'wood');
+  world.placeBeam(520, 380, 600, 380, 'wood');
+  world.placeBeam(600, 380, 680, 380, 'wood');
+  world.placeBeam(520, 520, 680, 520, 'wood');
+  world.placeBeam(520, 520, 680, 380, 'wood');
+  world.placeBeam(680, 520, 520, 380, 'wood');
+  // The spire reaches past the sky line, so the hold timer runs.
+  world.placeBeam(600, 380, 600, 130, 'wood');
   // Start the test so the tower stands on its own, not pinned in place.
   world.startTest();
-  runFor(world, 300, () => world.state.reached);
-  // The ball arrives from the right, aimed at the tower's top — freeze it
-  // mid-swing, before it lands.
-  world.placeWrecker(920);
-  runFor(world, 30);
+  runFor(world, 60);
+  // The ball arrives on its own two seconds in; place one now and catch it
+  // mid-swing, before it lands on the tower.
+  world.placeWrecker(760);
+  runFor(world, 35);
   return { screen: SCREEN_PLAY, best: 0 };
 }
 
-/** A tall crate stack, quaked, caught mid-collapse with chips in the air. */
+/**
+ * A tall crate stack with a beam teepee and a bomb, quaked, caught mid-fall
+ * with crates and chips in the air.
+ */
 function stageCollapse(world) {
   world.reset(2);
   const cx = 640;
-  for (let i = 0; i < 6; i += 1) {
+  for (let i = 0; i < 8; i += 1) {
     world.placeCrate(cx, 664 - 17 - i * 34);
   }
-  world.placeBeam(cx - 90, 664, cx - 40, 560, 'wood');
-  world.placeBeam(cx + 90, 664, cx + 40, 560, 'wood');
-  world.placeBeam(cx - 40, 560, cx + 40, 560, 'wood');
-  world.placeBall(cx - 160, 300);
-  world.placeBall(cx + 170, 240);
-  runFor(world, 40);
+  world.placeBeam(520, 664, 620, 480, 'wood');
+  world.placeBeam(760, 664, 660, 480, 'wood');
+  world.placeBeam(620, 480, 660, 480, 'wood');
+  world.placeBall(480, 200);
+  world.placeBall(800, 200);
+  world.placeBomb(700, 630);
+  world.startTest();
+  // Let the stack settle, then quake late so the frame catches the crates
+  // still high and scattered — the bomb goes off in the last few steps.
+  runFor(world, 60);
   world.quake();
-  runFor(world, 55);
+  runFor(world, 40);
   return { screen: SCREEN_PLAY, best: 0 };
 }
 
-/** The free sandbox: a beam house, a ball pit and a swinging wrecker. */
+/**
+ * The free sandbox at sunset: a two-room house, a spring line to a pole, a
+ * rope dangling from a pin, a crate pyramid, balls, a wheel and a swinging
+ * wrecker — the frame full.
+ */
 function stageSandbox(world) {
   world.reset(2);
-  // A little house: square walls, a pitched roof, a door beam.
-  world.placeBeam(300, 664, 300, 520, 'wood');
-  world.placeBeam(440, 664, 440, 520, 'wood');
-  world.placeBeam(300, 520, 440, 520, 'wood');
-  world.placeBeam(300, 520, 370, 450, 'wood');
-  world.placeBeam(440, 520, 370, 450, 'wood');
+  // Two-room house: ground floor, upper floor, peaked roof, steel door frame.
+  world.placeBeam(280, 664, 280, 520, 'wood');
+  world.placeBeam(460, 664, 460, 520, 'wood');
+  world.placeBeam(640, 664, 640, 520, 'wood');
+  world.placeBeam(280, 520, 460, 520, 'wood');
+  world.placeBeam(460, 520, 640, 520, 'wood');
+  world.placeBeam(280, 520, 280, 400, 'wood');
+  world.placeBeam(640, 520, 640, 400, 'wood');
+  world.placeBeam(280, 400, 460, 320, 'wood');
+  world.placeBeam(640, 400, 460, 320, 'wood');
   world.placeBeam(330, 664, 330, 580, 'steel');
   world.placeBeam(330, 580, 410, 580, 'steel');
   world.placeBeam(410, 664, 410, 580, 'steel');
-  // Balls and crates scattered on the right.
-  world.placeBall(760, 200);
-  world.placeBall(830, 120);
-  world.placeBall(900, 260);
-  world.placeCrate(780, 640);
-  world.placeCrate(820, 600);
-  world.placeCrate(800, 560);
-  world.placeBeam(700, 664, 980, 664, 'steel');
-  world.placeWrecker(1060);
+  // A pole with a spring line from the house, and a pin with a dangling rope.
+  world.placeBeam(700, 664, 700, 560, 'wood');
+  world.placeSpring(640, 520, 700, 560);
+  world.placePin(880, 300);
+  world.placeRope(880, 300, 880, 430);
+  // Crate pyramid, balls and a wheel on the right.
+  world.placeCrate(760, 647);
+  world.placeCrate(800, 647);
+  world.placeCrate(840, 647);
+  world.placeCrate(780, 613);
+  world.placeCrate(820, 613);
+  world.placeCrate(800, 579);
+  world.placeBall(700, 200);
+  world.placeBall(760, 140);
+  world.placeBall(900, 220);
+  world.placeBall(860, 120);
+  world.placeWheel(960, 620);
+  world.placeWrecker(1120);
   // Let go so the house settles and the balls bounce for real.
   world.startTest();
   runFor(world, 150);

@@ -27,12 +27,31 @@ export const BEAM = {
   steel: { cost: 2, breakStrain: 0.42, density: 2.0, colour: '#7d8aa0', dark: '#5a6678' },
 };
 
+/** A spring is a floppy beam: it stretches a long way before it snaps. */
+export const SPRING = { cost: 1, stiff: 0.35, breakStrain: 0.9, colour: '#c98f3f', dark: '#9a6a2a' };
+/** A rope is a chain of short links between two points; it pulls, never pushes. */
+export const ROPE = { cost: 1, linkLen: 28, maxLinks: 8 };
+export const WHEEL = { radius: 20, cost: 1, density: 1.6 };
+export const PIN = { cost: 1 };
+/** A bomb ticks once the test runs, then throws everything nearby. */
+export const BOMB = { radius: 16, cost: 1, fuse: 1.5, blast: 280 };
+
 export const BALL = { radius: 16, cost: 1, bounce: 0.55, density: 1.0 };
 export const CRATE = { size: 34, cost: 1, density: 1.0 };
 export const WRECKER = { radius: 30, ropeLinks: 7, cost: 1 };
 
 /** How many player parts a level allows (0 means no cap, only the pool cap). */
 export const PART_CAP = 140;
+
+/** The sky line every challenge is measured against. */
+export const SKY_LINE_Y = 140;
+
+/** The three challenges, shown in the toolbar panel: each pays +150 once. */
+export const CHALLENGES = [
+  { id: 'skyhook', name: 'Skyhook', desc: 'touch the star' },
+  { id: 'bridge', name: 'Bridge the Gap', desc: 'roll the cart across' },
+  { id: 'moonshot', name: 'Moonshot', desc: 'launch past the sky line' },
+];
 
 export const PALETTE = {
   skyTop: '#7fb2e8',
@@ -63,6 +82,17 @@ export const PALETTE = {
   star: '#ffc93c',
 };
 
+/** The sunset variant, used by the free sandbox: warm sky, low orange sun. */
+export const PALETTE_SUNSET = {
+  skyTop: '#e8873a',
+  skyMid: '#f2a65e',
+  skyLow: '#fbe3b8',
+  hillFar: '#b97e52',
+  hillNear: '#96683f',
+  sun: '#ff8c2e',
+  cloud: 'rgba(255, 220, 190, 0.85)',
+};
+
 export const FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif';
 
 /** Where the best score is kept between visits (this browser only). */
@@ -74,8 +104,13 @@ export const TOOL_BALL = 'ball';
 export const TOOL_CRATE = 'crate';
 export const TOOL_WRECKER = 'wrecker';
 export const TOOL_ERASE = 'erase';
+export const TOOL_SPRING = 'spring';
+export const TOOL_ROPE = 'rope';
+export const TOOL_WHEEL = 'wheel';
+export const TOOL_PIN = 'pin';
+export const TOOL_BOMB = 'bomb';
 
-export const TOOLS = [TOOL_BEAM, TOOL_STEEL, TOOL_BALL, TOOL_CRATE, TOOL_WRECKER, TOOL_ERASE];
+export const TOOLS = [TOOL_BEAM, TOOL_STEEL, TOOL_BALL, TOOL_CRATE, TOOL_WRECKER, TOOL_SPRING, TOOL_ROPE, TOOL_WHEEL, TOOL_PIN, TOOL_BOMB, TOOL_ERASE];
 
 export const TOOL_INFO = {
   [TOOL_BEAM]: { name: 'Wood beam', key: 'B / 1', cost: 1 },
@@ -83,6 +118,11 @@ export const TOOL_INFO = {
   [TOOL_BALL]: { name: 'Ball', key: 'C / 3', cost: 1 },
   [TOOL_CRATE]: { name: 'Crate', key: 'X / 4', cost: 1 },
   [TOOL_WRECKER]: { name: 'Wrecking ball', key: 'W / 5', cost: 1 },
+  [TOOL_SPRING]: { name: 'Spring', key: 'V / 7', cost: 1 },
+  [TOOL_ROPE]: { name: 'Rope', key: 'Y / 8', cost: 1 },
+  [TOOL_WHEEL]: { name: 'Wheel', key: 'H / 9', cost: 1 },
+  [TOOL_PIN]: { name: 'Pin', key: 'O / 0', cost: 1 },
+  [TOOL_BOMB]: { name: 'Bomb', key: 'U', cost: 1 },
   [TOOL_ERASE]: { name: 'Erase', key: 'E / 6', cost: 0 },
 };
 

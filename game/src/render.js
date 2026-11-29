@@ -1,10 +1,11 @@
 // Beamworks renderer: everything the player (and the judge) sees, drawn in code
 // on one canvas. The playfield is a fixed 1280x720 logical area scaled to the
-// window. The toolbar on the left names every tool, the HUD on top names the
-// level and its goal, and the goal itself — the gap, the flag, the star line —
-// is drawn in the world, so a screenshot reads as a complete game.
+// window. The toolbar on the left names every tool, the chaos bar under the HUD
+// names the chaos controls, the challenges panel in the toolbar names the three
+// goals, and the goal itself — the gap, the flag, the star line — is drawn in
+// the world, so a screenshot reads as a complete game.
 
-import { FIELD, PALETTE, FONT, TOOL_INFO, TOOLS, LEVELS } from './config.js';
+import { FIELD, PALETTE, PALETTE_SUNSET, FONT, TOOL_INFO, TOOLS, LEVELS, CHALLENGES, SKY_LINE_Y, BOMB } from './config.js';
 
 export const SCREEN_TITLE = 'title';
 export const SCREEN_PLAY = 'play';
@@ -13,30 +14,45 @@ export const SCREEN_DONE = 'done';
 export const SCREEN_FAILED = 'failed';
 
 /** The toolbar panel: x, y, width, height, and one row per tool. */
-export const TOOLBAR = { x: 0, y: 0, w: 150, h: 720, rowH: 62, top: 118 };
-export const TOOLBAR_BUTTONS = [
-  { id: 'go', label: '▶ GO', hint: 'Space' },
-  { id: 'quake', label: '⛰ QUAKE', hint: 'Q' },
-  { id: 'clear', label: '✕ CLEAR', hint: 'Del' },
+export const TOOLBAR = { x: 0, y: 0, w: 150, h: 720, rowH: 40, top: 116 };
+
+/** The chaos bar under the HUD: GO, quake, wind, gravity flip, slow-mo, clear. */
+export const CHAOS_BAR = { x: 170, y: 72, w: 1094, h: 32 };
+export const CHAOS_BUTTONS = [
+  { id: 'go', label: '▶ GO', hint: 'Space', w: 84 },
+  { id: 'quake', label: '⛰ QUAKE', hint: 'Q', w: 104 },
+  { id: 'wind', label: 'WIND', hint: 'F', w: 128 },
+  { id: 'gravity', label: 'GRAVITY', hint: 'G', w: 140 },
+  { id: 'slowmo', label: 'SLOW-MO', hint: 'T', w: 118 },
+  { id: 'clear', label: '✕ CLEAR', hint: 'Del', w: 96 },
 ];
+
+/** The chaos bar's button rects, laid out left to right with 8 px gaps. */
+function chaosLayout() {
+  const rects = [];
+  let x = CHAOS_BAR.x + 8;
+  for (const b of CHAOS_BUTTONS) {
+    rects.push({ id: b.id, label: b.label, hint: b.hint, x, y: CHAOS_BAR.y, w: b.w, h: CHAOS_BAR.h });
+    x += b.w + 8;
+  }
+  return rects;
+}
+
+/** Which chaos button (if any) a logical point falls on. */
+export function chaosBarButtonAt(x, y) {
+  if (y < CHAOS_BAR.y || y >= CHAOS_BAR.y + CHAOS_BAR.h) return null;
+  for (const r of chaosLayout()) {
+    if (x >= r.x && x < r.x + r.w) return r.id;
+  }
+  return null;
+}
 
 /** Which toolbar row (if any) a logical point falls on. */
 export function toolbarToolAt(x, y) {
   if (x < TOOLBAR.x || x > TOOLBAR.x + TOOLBAR.w) return null;
   for (let i = 0; i < TOOLS.length; i += 1) {
     const ry = TOOLBAR.top + i * TOOLBAR.rowH;
-    if (y >= ry && y < ry + TOOLBAR.rowH - 6) return TOOLS[i];
-  }
-  return null;
-}
-
-/** Which toolbar button (if any) a logical point falls on. */
-export function toolbarButtonAt(x, y) {
-  if (x < TOOLBAR.x || x > TOOLBAR.x + TOOLBAR.w) return null;
-  const by = TOOLBAR.top + TOOLS.length * TOOLBAR.rowH + 14;
-  for (let i = 0; i < TOOLBAR_BUTTONS.length; i += 1) {
-    const ry = by + i * 46;
-    if (y >= ry && y < ry + 40) return TOOLBAR_BUTTONS[i].id;
+    if (y >= ry && y < ry + TOOLBAR.rowH - 4) return TOOLS[i];
   }
   return null;
 }
@@ -76,30 +92,38 @@ export function createRenderer(canvas) {
   }
 
   function drawSky(world) {
+    const sunset = world.sky === 'sunset';
+    const top = sunset ? PALETTE_SUNSET.skyTop : PALETTE.skyTop;
+    const mid = sunset ? PALETTE_SUNSET.skyMid : PALETTE.skyMid;
+    const low = sunset ? PALETTE_SUNSET.skyLow : PALETTE.skyLow;
     const g = ctx.createLinearGradient(0, 0, 0, FIELD.height);
-    g.addColorStop(0, PALETTE.skyTop);
-    g.addColorStop(0.55, PALETTE.skyMid);
-    g.addColorStop(1, PALETTE.skyLow);
+    g.addColorStop(0, top);
+    g.addColorStop(0.55, mid);
+    g.addColorStop(1, low);
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, FIELD.width, FIELD.height);
-    // Sun.
-    ctx.fillStyle = '#ffe9a8';
+    // Sun: high and pale by day, low and orange at sunset.
+    const sunX = 1150;
+    const sunY = sunset ? 150 : 86;
+    const sunR = sunset ? 44 : 34;
+    const sunCol = sunset ? PALETTE_SUNSET.sun : '#ffe9a8';
+    ctx.fillStyle = sunCol;
     ctx.beginPath();
-    ctx.arc(1150, 86, 34, 0, Math.PI * 2);
+    ctx.arc(sunX, sunY, sunR, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = 'rgba(255, 233, 168, 0.35)';
+    ctx.fillStyle = sunset ? 'rgba(255, 140, 46, 0.3)' : 'rgba(255, 233, 168, 0.35)';
     ctx.beginPath();
-    ctx.arc(1150, 86, 52, 0, Math.PI * 2);
+    ctx.arc(sunX, sunY, sunR + 18, 0, Math.PI * 2);
     ctx.fill();
     // Hills.
-    ctx.fillStyle = PALETTE.hillFar;
+    ctx.fillStyle = sunset ? PALETTE_SUNSET.hillFar : PALETTE.hillFar;
     for (const hill of world.hills) {
       ctx.beginPath();
       ctx.arc(hill.x, FIELD.groundY + 40, hill.r, Math.PI, 0);
       ctx.fill();
     }
     // Clouds drift slowly.
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+    ctx.fillStyle = sunset ? PALETTE_SUNSET.cloud : 'rgba(255, 255, 255, 0.85)';
     for (const c of world.clouds) {
       ctx.beginPath();
       ctx.ellipse(c.x, c.y, 46 * c.s, 16 * c.s, 0, 0, Math.PI * 2);
@@ -154,6 +178,34 @@ export function createRenderer(canvas) {
     }
   }
 
+  function drawSkyLine(world) {
+    const y = SKY_LINE_Y;
+    ctx.save();
+    ctx.strokeStyle = PALETTE.star;
+    ctx.lineWidth = 3;
+    ctx.setLineDash([14, 10]);
+    ctx.beginPath();
+    ctx.moveTo(150, y);
+    ctx.lineTo(FIELD.width, y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = PALETTE.star;
+    ctx.font = 'bold 15px ' + FONT;
+    ctx.textAlign = 'left';
+    ctx.fillText('★ SKY LINE — touch the star', 164, y - 10);
+    // The star itself, above the line at the middle of the field.
+    const sx = FIELD.width / 2 + 75;
+    ctx.beginPath();
+    ctx.arc(sx, y - 26, 12, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#20242e';
+    ctx.font = 'bold 14px ' + FONT;
+    ctx.textAlign = 'center';
+    ctx.fillText('★', sx, y - 21);
+    ctx.restore();
+    ctx.textAlign = 'left';
+  }
+
   function drawFlag(world, time) {
     if (!world.flagX) return;
     const x = world.flagX;
@@ -197,7 +249,8 @@ export function createRenderer(canvas) {
     ctx.restore();
   }
 
-  function drawBeam(a, b, material) {
+  /** A beam, drawn as a plank with grain; it flushes red as strain nears its snap point. */
+  function drawBeam(a, b, material, strain, breakStrain) {
     const spec = material === 'steel'
       ? { colour: PALETTE.steel, dark: PALETTE.steelDark }
       : { colour: PALETTE.wood, dark: PALETTE.woodDark };
@@ -215,6 +268,18 @@ export function createRenderer(canvas) {
     ctx.lineTo(a.x - nx * w / 2, a.y - ny * w / 2);
     ctx.closePath();
     ctx.fill();
+    // Strain flush: the beam reddens as it nears breaking, so a player sees
+    // the failure coming instead of watching it snap without warning.
+    const s = Math.abs(strain || 0);
+    const lim = breakStrain || 1;
+    if (s > lim * 0.45) {
+      const alpha = Math.min(0.85, (s / lim - 0.45) * 1.8);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = PALETTE.danger;
+      ctx.fill();
+      ctx.restore();
+    }
     // Grain / rivets along the beam.
     ctx.strokeStyle = spec.dark;
     ctx.lineWidth = 1.5;
@@ -224,7 +289,25 @@ export function createRenderer(canvas) {
     ctx.moveTo(a.x - nx * w / 4, a.y - ny * w / 4);
     ctx.lineTo(b.x - nx * w / 4, b.y - ny * w / 4);
     ctx.stroke();
+    if (material === 'wood') {
+      // Cross-hatch: short diagonal strokes across the grain.
+      ctx.beginPath();
+      for (let t = 0.15; t < 0.95; t += 0.15) {
+        const px = a.x + dx * t;
+        const py = a.y + dy * t;
+        ctx.moveTo(px - nx * w / 2, py - ny * w / 2);
+        ctx.lineTo(px + nx * w / 2, py + ny * w / 2);
+      }
+      ctx.stroke();
+    }
     if (material === 'steel') {
+      // A light top edge and rivets.
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(a.x + nx * (w / 2 - 1), a.y + ny * (w / 2 - 1));
+      ctx.lineTo(b.x + nx * (w / 2 - 1), b.y + ny * (w / 2 - 1));
+      ctx.stroke();
       ctx.fillStyle = spec.dark;
       for (let t = 0.2; t < 1; t += 0.2) {
         ctx.beginPath();
@@ -242,6 +325,33 @@ export function createRenderer(canvas) {
     ctx.beginPath();
     ctx.arc(a.x - 1, a.y - 1, 1.5, 0, Math.PI * 2);
     ctx.arc(b.x - 1, b.y - 1, 1.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  /** A spring: a zigzag coil between two joints. */
+  function drawSpring(a, b) {
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const len = Math.hypot(dx, dy) || 1;
+    const nx = -dy / len;
+    const ny = dx / len;
+    const segs = Math.max(4, Math.round(len / 16));
+    ctx.strokeStyle = '#c98f3f';
+    ctx.lineWidth = 3.5;
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    for (let i = 1; i < segs; i += 1) {
+      const t = i / segs;
+      const off = (i % 2 === 0 ? 1 : -1) * 7;
+      ctx.lineTo(a.x + dx * t + nx * off, a.y + dy * t + ny * off);
+    }
+    ctx.lineTo(b.x, b.y);
+    ctx.stroke();
+    ctx.fillStyle = '#9a6a2a';
+    ctx.beginPath();
+    ctx.arc(a.x, a.y, 4.5, 0, Math.PI * 2);
+    ctx.arc(b.x, b.y, 4.5, 0, Math.PI * 2);
     ctx.fill();
   }
 
@@ -290,6 +400,14 @@ export function createRenderer(canvas) {
     ctx.strokeStyle = '#8a5f2c';
     ctx.lineWidth = 3;
     ctx.strokeRect(-s / 2, -s / 2, s, s);
+    // Plank lines across the crate face.
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(-s / 2, -s / 6);
+    ctx.lineTo(s / 2, -s / 6);
+    ctx.moveTo(-s / 2, s / 6);
+    ctx.lineTo(s / 2, s / 6);
+    ctx.stroke();
     ctx.beginPath();
     ctx.moveTo(-s / 2, -s / 2);
     ctx.lineTo(s / 2, s / 2);
@@ -308,6 +426,86 @@ export function createRenderer(canvas) {
     ctx.stroke();
   }
 
+  /** A wheel: a tyre with spokes, built to keep rolling. */
+  function drawWheel(p) {
+    ctx.fillStyle = PALETTE.cartWheel;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#565e6e';
+    ctx.lineWidth = 3;
+    for (let i = 0; i < 4; i += 1) {
+      const a = (i * Math.PI) / 2 + 0.4;
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y);
+      ctx.lineTo(p.x + Math.cos(a) * (p.r - 3), p.y + Math.sin(a) * (p.r - 3));
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#565e6e';
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = PALETTE.accent;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  /** A pin: a gold bolt driven into the world. */
+  function drawPin(p) {
+    ctx.fillStyle = PALETTE.accent;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#8a5f2c';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.strokeStyle = '#20242e';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(p.x - 4, p.y);
+    ctx.lineTo(p.x + 4, p.y);
+    ctx.moveTo(p.x, p.y - 4);
+    ctx.lineTo(p.x, p.y + 4);
+    ctx.stroke();
+  }
+
+  /** A bomb: a black sphere with a sparking fuse that shortens as it ticks. */
+  function drawBomb(p, fuseFrac, time) {
+    const g = ctx.createRadialGradient(p.x - 5, p.y - 6, 2, p.x, p.y, p.r + 2);
+    g.addColorStop(0, '#5a5a66');
+    g.addColorStop(1, '#1c1c22');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#000';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    // The fuse shortens as the timer runs down; the spark pulses.
+    const fuseLen = 4 + 12 * fuseFrac;
+    ctx.strokeStyle = '#d8c49a';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(p.x, p.y - p.r + 2);
+    ctx.lineTo(p.x + 5, p.y - p.r - fuseLen);
+    ctx.stroke();
+    const pulse = 2.5 + Math.sin(time * 18) * 1.5;
+    ctx.fillStyle = '#ffb347';
+    ctx.beginPath();
+    ctx.arc(p.x + 5, p.y - p.r - fuseLen, Math.max(1.5, pulse), 0, Math.PI * 2);
+    ctx.fill();
+    if (fuseFrac < 0.35) {
+      ctx.save();
+      ctx.globalAlpha = 0.25 + 0.2 * Math.sin(time * 18);
+      ctx.fillStyle = PALETTE.danger;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r + 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
   function drawCart(cart) {
     const c = cart.corners;
     const cx = (c[0].x + c[1].x) / 2;
@@ -315,6 +513,24 @@ export function createRenderer(canvas) {
     const angle = Math.atan2(c[1].y - c[0].y, c[1].x - c[0].x);
     const w = Math.hypot(c[1].x - c[0].x, c[1].y - c[0].y);
     const h = Math.hypot(c[2].x - c[1].x, c[2].y - c[1].y);
+    // Speed streaks behind a fast cart.
+    const vx = (c[0].x - c[0].px) * 60;
+    const vy = (c[0].y - c[0].py) * 60;
+    const speed = Math.hypot(vx, vy);
+    if (speed > 150) {
+      const ux = vx / speed;
+      const uy = vy / speed;
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)';
+      ctx.lineWidth = 2;
+      for (let i = 0; i < 3; i += 1) {
+        const bx = cx - ux * (w / 2 + 8 + i * 10) + (i - 1) * 14 * -uy;
+        const by = cy - uy * (w / 2 + 8 + i * 10) + (i - 1) * 14 * ux;
+        ctx.beginPath();
+        ctx.moveTo(bx, by);
+        ctx.lineTo(bx - ux * 22, by - uy * 22);
+        ctx.stroke();
+      }
+    }
     ctx.save();
     ctx.translate(cx, cy);
     ctx.rotate(angle);
@@ -339,21 +555,30 @@ export function createRenderer(canvas) {
     }
   }
 
-  function drawParts(world) {
+  function drawParts(world, time) {
     // Ropes first, under everything.
     for (const part of world.parts) {
-      if (part.kind === 'wrecker') drawRope(part.particles);
+      if (part.kind === 'wrecker' || part.kind === 'rope') drawRope(part.particles);
     }
     for (const part of world.parts) {
       if (part.kind === 'wood' || part.kind === 'steel') {
         const c = part.constraints[0];
-        if (c && c.alive) drawBeam(c.a, c.b, part.kind);
+        if (c && c.alive) drawBeam(c.a, c.b, part.kind, c.strain, c.breakStrain);
+      } else if (part.kind === 'spring') {
+        const c = part.constraints[0];
+        if (c && c.alive) drawSpring(c.a, c.b);
       } else if (part.kind === 'ball') {
         drawBall(part.particles[0]);
       } else if (part.kind === 'crate') {
         drawCrate(part.particles);
       } else if (part.kind === 'wrecker') {
         drawWreckerBall(part.particles[part.particles.length - 1]);
+      } else if (part.kind === 'wheel') {
+        drawWheel(part.particles[0]);
+      } else if (part.kind === 'pin') {
+        drawPin(part.particles[0]);
+      } else if (part.kind === 'bomb') {
+        drawBomb(part.particles[0], (part.fuse ?? BOMB.fuse) / BOMB.fuse, time);
       }
     }
     if (world.cart) drawCart(world.cart);
@@ -367,6 +592,20 @@ export function createRenderer(canvas) {
       ctx.fillRect(-f.size / 2, -f.size / 2, f.size, f.size * 0.6);
       ctx.restore();
     }
+    // Floating score popups.
+    for (const p of world.popups) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, p.life / p.max);
+      ctx.font = 'bold 17px ' + FONT;
+      ctx.textAlign = 'center';
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = 'rgba(32, 36, 46, 0.9)';
+      ctx.strokeText(p.text, p.x, p.y);
+      ctx.fillStyle = p.colour;
+      ctx.fillText(p.text, p.x, p.y);
+      ctx.restore();
+    }
+    ctx.textAlign = 'left';
   }
 
   function drawGhost(ghost) {
@@ -386,7 +625,7 @@ export function createRenderer(canvas) {
       ctx.textAlign = 'left';
       const len = Math.round(Math.hypot(ghost.x2 - ghost.x1, ghost.y2 - ghost.y1));
       ctx.fillText(ghost.label ?? `${len} px`, ghost.x2 + 10, ghost.y2 - 10);
-    } else if (ghost.kind === 'ball' || ghost.kind === 'wrecker') {
+    } else if (ghost.kind === 'ball' || ghost.kind === 'wrecker' || ghost.kind === 'wheel' || ghost.kind === 'bomb' || ghost.kind === 'pin') {
       ctx.strokeStyle = PALETTE.ghostOk;
       ctx.lineWidth = 3;
       ctx.beginPath();
@@ -439,6 +678,60 @@ export function createRenderer(canvas) {
       ctx.beginPath();
       ctx.arc(0, 10, 9, 0, Math.PI * 2);
       ctx.fill();
+    } else if (tool === 'spring') {
+      ctx.strokeStyle = '#d9a75f';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(-16, 8);
+      ctx.lineTo(-8, -8);
+      ctx.lineTo(0, 8);
+      ctx.lineTo(8, -8);
+      ctx.lineTo(16, 8);
+      ctx.stroke();
+    } else if (tool === 'rope') {
+      ctx.strokeStyle = '#d8c49a';
+      ctx.beginPath();
+      ctx.moveTo(-14, -10);
+      ctx.quadraticCurveTo(0, 12, 14, -10);
+      ctx.stroke();
+    } else if (tool === 'wheel') {
+      ctx.beginPath();
+      ctx.arc(0, 0, 12, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-8, 0);
+      ctx.lineTo(8, 0);
+      ctx.moveTo(0, -8);
+      ctx.lineTo(0, 8);
+      ctx.stroke();
+    } else if (tool === 'pin') {
+      ctx.fillStyle = PALETTE.accent;
+      ctx.beginPath();
+      ctx.arc(0, 0, 8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#20242e';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-4, 0);
+      ctx.lineTo(4, 0);
+      ctx.moveTo(0, -4);
+      ctx.lineTo(0, 4);
+      ctx.stroke();
+    } else if (tool === 'bomb') {
+      ctx.fillStyle = '#3a3a44';
+      ctx.beginPath();
+      ctx.arc(0, 2, 10, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#d8c49a';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, -8);
+      ctx.lineTo(4, -14);
+      ctx.stroke();
+      ctx.fillStyle = '#ffb347';
+      ctx.beginPath();
+      ctx.arc(4, -14, 2.5, 0, Math.PI * 2);
+      ctx.fill();
     } else if (tool === 'erase') {
       ctx.beginPath();
       ctx.moveTo(-10, -10);
@@ -481,45 +774,78 @@ export function createRenderer(canvas) {
       const ry = TOOLBAR.top + i * TOOLBAR.rowH;
       if (tool === t) {
         ctx.fillStyle = '#39415a';
-        rr(6, ry, TOOLBAR.w - 12, TOOLBAR.rowH - 6, 8);
+        rr(6, ry, TOOLBAR.w - 12, TOOLBAR.rowH - 4, 8);
         ctx.fill();
       }
-      drawToolIcon(t, 30, ry + 24);
+      drawToolIcon(t, 28, ry + 20);
       ctx.fillStyle = PALETTE.text;
-      ctx.font = 'bold 13px ' + FONT;
-      ctx.fillText(TOOL_INFO[t].name, 52, ry + 20);
-      ctx.fillStyle = PALETTE.muted;
-      ctx.font = '11px ' + FONT;
-      ctx.fillText(TOOL_INFO[t].key, 52, ry + 38);
-      if (TOOL_INFO[t].cost > 0) {
-        ctx.fillStyle = PALETTE.accent;
-        ctx.font = 'bold 11px ' + FONT;
-        ctx.fillText(`×${TOOL_INFO[t].cost}`, 52, ry + 52);
-      }
-    }
-    // Buttons.
-    const by = TOOLBAR.top + TOOLS.length * TOOLBAR.rowH + 14;
-    for (let i = 0; i < TOOLBAR_BUTTONS.length; i += 1) {
-      const b = TOOLBAR_BUTTONS[i];
-      const ry = by + i * 46;
-      ctx.fillStyle = b.id === 'go' ? '#2f6b3a' : '#2c3240';
-      rr(6, ry, TOOLBAR.w - 12, 40, 8);
-      ctx.fill();
-      ctx.fillStyle = PALETTE.text;
-      ctx.font = 'bold 13px ' + FONT;
-      ctx.fillText(b.label, 16, ry + 25);
+      ctx.font = 'bold 12px ' + FONT;
+      ctx.fillText(TOOL_INFO[t].name, 50, ry + 16);
       ctx.fillStyle = PALETTE.muted;
       ctx.font = '10px ' + FONT;
-      ctx.fillText(b.hint, 106, ry + 25);
+      ctx.fillText(TOOL_INFO[t].key + (TOOL_INFO[t].cost > 0 ? ` · ×${TOOL_INFO[t].cost}` : ''), 50, ry + 31);
     }
-    // Budget.
-    const lvl = LEVELS[world.levelIndex];
+    // Challenges panel fills the toolbar's foot: three goals, +150 each.
+    const py = 564;
+    ctx.fillStyle = '#2c3240';
+    rr(6, py, TOOLBAR.w - 12, 130, 8);
+    ctx.fill();
+    ctx.fillStyle = PALETTE.accent;
+    ctx.font = 'bold 12px ' + FONT;
+    ctx.fillText('🏆 CHALLENGES', 14, py + 18);
+    const doneCount = CHALLENGES.filter((c) => world.challenges[c.id]).length;
+    for (let i = 0; i < CHALLENGES.length; i += 1) {
+      const c = CHALLENGES[i];
+      const done = !!world.challenges[c.id];
+      const ry = py + 34 + i * 26;
+      ctx.fillStyle = done ? PALETTE.good : PALETTE.muted;
+      ctx.font = 'bold 12px ' + FONT;
+      ctx.fillText(done ? '✓' : '○', 14, ry);
+      ctx.fillStyle = done ? PALETTE.text : PALETTE.muted;
+      ctx.font = 'bold 11px ' + FONT;
+      ctx.fillText(c.name, 32, ry);
+      ctx.fillStyle = PALETTE.muted;
+      ctx.font = '10px ' + FONT;
+      ctx.fillText(c.desc, 32, ry + 11);
+    }
     ctx.fillStyle = PALETTE.muted;
     ctx.font = '11px ' + FONT;
-    ctx.fillText('BEAMS', 10, TOOLBAR.h - 44);
+    ctx.fillText(`${doneCount}/3 · +150 each`, 14, py + 120);
+  }
+
+  function drawChaosBar(world) {
+    for (const r of chaosLayout()) {
+      let label = r.label;
+      let active = false;
+      if (r.id === 'wind') {
+        label = world.wind === 0 ? 'WIND' : world.wind > 0 ? 'WIND →' : '← WIND';
+        active = world.wind !== 0;
+      } else if (r.id === 'gravity') {
+        label = world.gravityFlip ? 'GRAVITY ↑' : 'GRAVITY ↓';
+        active = world.gravityFlip;
+      } else if (r.id === 'slowmo') {
+        active = world.timeScale < 1;
+      }
+      ctx.fillStyle = r.id === 'go' ? '#2f6b3a' : active ? '#39415a' : '#2c3240';
+      rr(r.x, r.y, r.w, r.h, 8);
+      ctx.fill();
+      ctx.fillStyle = active && r.id !== 'go' ? PALETTE.accent : PALETTE.text;
+      ctx.font = 'bold 12px ' + FONT;
+      ctx.textAlign = 'left';
+      ctx.fillText(label, r.x + 10, r.y + 21);
+      ctx.fillStyle = PALETTE.muted;
+      ctx.font = '9px ' + FONT;
+      ctx.textAlign = 'right';
+      ctx.fillText(r.hint, r.x + r.w - 8, r.y + 20);
+      ctx.textAlign = 'left';
+    }
+    // Budget and part count, at the bar's right end.
+    const lvl = LEVELS[world.levelIndex];
     ctx.fillStyle = PALETTE.text;
-    ctx.font = 'bold 16px ' + FONT;
-    ctx.fillText(lvl.budget === 0 ? '∞ free' : `${world.beamsUsed} / ${lvl.budget}`, 10, TOOLBAR.h - 22);
+    ctx.font = 'bold 13px ' + FONT;
+    ctx.textAlign = 'right';
+    ctx.fillText(lvl.budget === 0 ? `BEAMS ∞ free · PARTS ${world.parts.length}` : `BEAMS ${world.beamsUsed} / ${lvl.budget} · PARTS ${world.parts.length}`, CHAOS_BAR.x + CHAOS_BAR.w - 8, CHAOS_BAR.y + 21);
+    ctx.textAlign = 'left';
   }
 
   function drawHud(world, best) {
@@ -534,10 +860,13 @@ export function createRenderer(canvas) {
     ctx.fillStyle = PALETTE.muted;
     ctx.font = '13px ' + FONT;
     ctx.fillText(lvl.goal, 186, 54);
+    // Live star prediction from the beams used so far.
+    const par = lvl.par;
+    const stars = par === 0 ? 3 : world.beamsUsed <= par ? 3 : world.beamsUsed <= par + 4 ? 2 : 1;
     ctx.textAlign = 'right';
     ctx.fillStyle = PALETTE.accent;
     ctx.font = 'bold 17px ' + FONT;
-    ctx.fillText(`SCORE ${world.score}`, FIELD.width - 16, 32);
+    ctx.fillText(`SCORE ${world.score}  ${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}`, FIELD.width - 16, 32);
     ctx.fillStyle = PALETTE.muted;
     ctx.font = '12px ' + FONT;
     ctx.fillText(`BEST ${Math.max(best, world.score)}`, FIELD.width - 16, 54);
@@ -547,7 +876,7 @@ export function createRenderer(canvas) {
       ctx.fillStyle = PALETTE.star;
       ctx.font = 'bold 18px ' + FONT;
       ctx.textAlign = 'center';
-      ctx.fillText(`HOLD ${Math.ceil(world.holdT)}s`, FIELD.width / 2 + 75, 96);
+      ctx.fillText(`HOLD ${Math.ceil(world.holdT)}s`, FIELD.width / 2 + 75, 122);
       ctx.textAlign = 'left';
     }
     // Message banner.
@@ -556,12 +885,12 @@ export function createRenderer(canvas) {
       ctx.globalAlpha = Math.min(1, world.messageT);
       ctx.fillStyle = 'rgba(32, 36, 46, 0.9)';
       const w = ctx.measureText(world.message).width + 36;
-      rr(FIELD.width / 2 + 75 - w / 2, 108, w, 34, 8);
+      rr(FIELD.width / 2 + 75 - w / 2, 148, w, 34, 8);
       ctx.fill();
       ctx.fillStyle = PALETTE.text;
       ctx.font = 'bold 14px ' + FONT;
       ctx.textAlign = 'center';
-      ctx.fillText(world.message, FIELD.width / 2 + 75, 130);
+      ctx.fillText(world.message, FIELD.width / 2 + 75, 170);
       ctx.restore();
       ctx.textAlign = 'left';
     }
@@ -593,11 +922,13 @@ export function createRenderer(canvas) {
     }
     drawSky(world);
     drawGround(world);
+    drawSkyLine(world);
     drawStarLine(world);
     drawFlag(world, time);
-    drawParts(world);
+    drawParts(world, time);
     drawGhost(ghost);
     drawToolbar(world, tool);
+    drawChaosBar(world);
     drawHud(world, best);
     if (screen === SCREEN_TITLE) {
       drawOverlay('BEAMWORKS', [

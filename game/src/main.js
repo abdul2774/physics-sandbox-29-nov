@@ -6,12 +6,12 @@
 // ?seed=N fixes the scenery and the quake. ?shot=bridge|tower|collapse|sandbox
 // (with &seed=N) stages that scene instead of running the loop, paints it twice
 // and sets window.__shotReady for a screenshot.
-import { BEST_KEY, FIELD, STEP, TOOL_BEAM, TOOL_STEEL, TOOL_BALL, TOOL_CRATE, TOOL_WRECKER, TOOL_ERASE, BEAM } from './config.js';
+import { BEST_KEY, FIELD, STEP, TOOL_BEAM, TOOL_STEEL, TOOL_BALL, TOOL_CRATE, TOOL_WRECKER, TOOL_ERASE, TOOL_SPRING, TOOL_ROPE, TOOL_WHEEL, TOOL_PIN, TOOL_BOMB, BEAM } from './config.js';
 import { createRandom } from './random.js';
 import { createWorld } from './world.js';
-import { ACTION_CLEAR, ACTION_CONFIRM, ACTION_MUTE, ACTION_NEXT, ACTION_PAUSE, ACTION_QUAKE, ACTION_RESET, createInput } from './input.js';
+import { ACTION_CLEAR, ACTION_CONFIRM, ACTION_GRAVITY, ACTION_MUTE, ACTION_NEXT, ACTION_PAUSE, ACTION_QUAKE, ACTION_RESET, ACTION_SLOWMO, ACTION_WIND, createInput } from './input.js';
 import { createAudio } from './audio.js';
-import { createRenderer, SCREEN_DONE, SCREEN_FAILED, SCREEN_PAUSED, SCREEN_PLAY, SCREEN_TITLE, levelTabAt, toolbarButtonAt, toolbarToolAt } from './render.js';
+import { createRenderer, SCREEN_DONE, SCREEN_FAILED, SCREEN_PAUSED, SCREEN_PLAY, SCREEN_TITLE, levelTabAt, toolbarToolAt, chaosBarButtonAt } from './render.js';
 import { stageShot } from './shots.js';
 
 /** The longest frame the loop catches up on; a longer stall (a hidden tab) is dropped, not replayed. */
@@ -91,6 +91,9 @@ function runGame() {
     if (tool === TOOL_BALL) result = world.placeBall(click.x, click.y);
     else if (tool === TOOL_CRATE) result = world.placeCrate(click.x, click.y);
     else if (tool === TOOL_WRECKER) result = world.placeWrecker(click.x);
+    else if (tool === TOOL_WHEEL) result = world.placeWheel(click.x, click.y);
+    else if (tool === TOOL_PIN) result = world.placePin(click.x, click.y);
+    else if (tool === TOOL_BOMB) result = world.placeBomb(click.x, click.y);
     else if (tool === TOOL_ERASE) result = world.eraseAt(click.x, click.y);
     if (result && result.ok) audio.click();
     else if (result && result.reason) world.say(result.reason, 2);
@@ -98,6 +101,18 @@ function runGame() {
 
   function applyDrag(drag) {
     if (drag.x1 < 150) return;
+    if (drag.tool === TOOL_SPRING) {
+      const result = world.placeSpring(drag.x1, drag.y1, drag.x2, drag.y2);
+      if (result.ok) audio.click();
+      else world.say(result.reason, 2);
+      return;
+    }
+    if (drag.tool === TOOL_ROPE) {
+      const result = world.placeRope(drag.x1, drag.y1, drag.x2, drag.y2);
+      if (result.ok) audio.click();
+      else world.say(result.reason, 2);
+      return;
+    }
     const material = drag.tool === TOOL_STEEL ? 'steel' : 'wood';
     const result = world.placeBeam(drag.x1, drag.y1, drag.x2, drag.y2, material);
     if (result.ok) audio.click();
@@ -105,6 +120,34 @@ function runGame() {
   }
 
   function handleToolbarClick(x, y) {
+    // The chaos bar sits under the HUD: GO, quake, wind, gravity, slow-mo, clear.
+    const chaos = chaosBarButtonAt(x, y);
+    if (chaos === 'go') {
+      if (!world.startTest()) world.say('Already running — build away, or press R to restart!', 2);
+      return true;
+    }
+    if (chaos === 'quake') {
+      world.quake();
+      audio.rumble();
+      return true;
+    }
+    if (chaos === 'wind') {
+      world.cycleWind();
+      return true;
+    }
+    if (chaos === 'gravity') {
+      world.toggleGravity();
+      return true;
+    }
+    if (chaos === 'slowmo') {
+      world.toggleSlowmo();
+      return true;
+    }
+    if (chaos === 'clear') {
+      world.clearParts();
+      world.say('Cleared. Fresh ground.', 2);
+      return true;
+    }
     const tab = levelTabAt(x, y);
     if (tab !== null) {
       setLevel(tab);
@@ -117,21 +160,6 @@ function runGame() {
       audio.unlock();
       return true;
     }
-    const button = toolbarButtonAt(x, y);
-    if (button === 'go') {
-      if (!world.startTest()) world.say('Already running — build away, or press R to restart!', 2);
-      return true;
-    }
-    if (button === 'quake') {
-      world.quake();
-      audio.rumble();
-      return true;
-    }
-    if (button === 'clear') {
-      world.clearParts();
-      world.say('Cleared. Fresh ground.', 2);
-      return true;
-    }
     return false;
   }
 
@@ -139,20 +167,24 @@ function runGame() {
     const m = input.mouse;
     if (!m.inside || screen !== SCREEN_PLAY) return null;
     const tool = input.tool;
-    if ((tool === TOOL_BEAM || tool === TOOL_STEEL) && m.dragging) {
+    if ((tool === TOOL_BEAM || tool === TOOL_STEEL || tool === TOOL_SPRING || tool === TOOL_ROPE) && m.dragging) {
       const len = Math.hypot(m.x - m.dragX, m.y - m.dragY);
       const material = tool === TOOL_STEEL ? 'steel' : 'wood';
-      const ok = len >= BEAM.minLength && len <= BEAM.maxLength
-        && world.budgetLeft() >= BEAM[material].cost;
+      const maxLen = tool === TOOL_ROPE ? 400 : BEAM.maxLength;
+      const ok = len >= BEAM.minLength && len <= maxLen
+        && world.budgetLeft() >= (tool === TOOL_SPRING || tool === TOOL_ROPE ? 1 : BEAM[material].cost);
       const label = len < BEAM.minLength ? 'too short'
-        : len > BEAM.maxLength ? 'too long — 260 px max'
-        : world.budgetLeft() < BEAM[material].cost ? 'budget spent'
-        : `${Math.round(len)} px`;
+        : len > maxLen ? `too long — ${maxLen} px max`
+        : world.budgetLeft() < 1 ? 'budget spent'
+        : `${tool === TOOL_SPRING ? 'spring' : tool === TOOL_ROPE ? 'rope' : `${Math.round(len)} px`}`;
       return { kind: 'beam', x1: m.dragX, y1: m.dragY, x2: m.x, y2: m.y, ok, label };
     }
     if (tool === TOOL_BALL) return { kind: 'ball', x: m.x, y: m.y, r: 16 };
     if (tool === TOOL_CRATE) return { kind: 'crate', x: m.x, y: m.y, r: 17 };
     if (tool === TOOL_WRECKER) return { kind: 'wrecker', x: m.x, y: 120, r: 30 };
+    if (tool === TOOL_WHEEL) return { kind: 'wheel', x: m.x, y: m.y, r: 20 };
+    if (tool === TOOL_PIN) return { kind: 'pin', x: m.x, y: m.y, r: 7 };
+    if (tool === TOOL_BOMB) return { kind: 'bomb', x: m.x, y: m.y, r: 16 };
     return null;
   }
 
@@ -190,6 +222,15 @@ function runGame() {
         world.quake();
         audio.rumble();
       }
+    }
+    if (actions & ACTION_WIND) {
+      if (screen === SCREEN_PLAY) world.cycleWind();
+    }
+    if (actions & ACTION_GRAVITY) {
+      if (screen === SCREEN_PLAY) world.toggleGravity();
+    }
+    if (actions & ACTION_SLOWMO) {
+      if (screen === SCREEN_PLAY) world.toggleSlowmo();
     }
     if (actions & ACTION_CLEAR) {
       if (screen === SCREEN_PLAY) {
@@ -241,7 +282,8 @@ function runGame() {
     handleActions();
     handlePointer();
     if (screen === SCREEN_PLAY) {
-      accumulator += dt;
+      // Slow motion stretches the simulation's clock, not the frame rate.
+      accumulator += dt * world.state.timeScale;
       while (accumulator >= STEP) {
         step();
         accumulator -= STEP;

@@ -4,7 +4,7 @@
 // frames is never lost and never counted twice. A beam is placed by dragging
 // from one point to another; every other tool places on a click.
 
-import { FIELD, TOOL_BEAM, TOOL_STEEL, TOOL_BALL, TOOL_CRATE, TOOL_WRECKER, TOOL_ERASE } from './config.js';
+import { FIELD, TOOL_BEAM, TOOL_STEEL, TOOL_BALL, TOOL_CRATE, TOOL_WRECKER, TOOL_ERASE, TOOL_SPRING, TOOL_ROPE, TOOL_WHEEL, TOOL_PIN, TOOL_BOMB } from './config.js';
 
 export const ACTION_CONFIRM = 1;
 export const ACTION_PAUSE = 2;
@@ -13,6 +13,9 @@ export const ACTION_QUAKE = 8;
 export const ACTION_NEXT = 16;
 export const ACTION_MUTE = 32;
 export const ACTION_CLEAR = 64;
+export const ACTION_WIND = 128;
+export const ACTION_GRAVITY = 256;
+export const ACTION_SLOWMO = 512;
 
 const TOOL_KEYS = {
   Digit1: TOOL_BEAM, KeyB: TOOL_BEAM,
@@ -21,6 +24,11 @@ const TOOL_KEYS = {
   Digit4: TOOL_CRATE, KeyX: TOOL_CRATE,
   Digit5: TOOL_WRECKER, KeyW: TOOL_WRECKER,
   Digit6: TOOL_ERASE, KeyE: TOOL_ERASE,
+  Digit7: TOOL_SPRING, KeyV: TOOL_SPRING,
+  Digit8: TOOL_ROPE, KeyY: TOOL_ROPE,
+  Digit9: TOOL_WHEEL, KeyH: TOOL_WHEEL,
+  Digit0: TOOL_PIN, KeyO: TOOL_PIN,
+  KeyU: TOOL_BOMB,
 };
 
 export function createInput(canvas) {
@@ -64,6 +72,12 @@ export function createInput(canvas) {
       if (!event.repeat) actions |= ACTION_NEXT;
     } else if (event.code === 'KeyM') {
       if (!event.repeat) actions |= ACTION_MUTE;
+    } else if (event.code === 'KeyF') {
+      if (!event.repeat) actions |= ACTION_WIND;
+    } else if (event.code === 'KeyG') {
+      if (!event.repeat) actions |= ACTION_GRAVITY;
+    } else if (event.code === 'KeyT') {
+      if (!event.repeat) actions |= ACTION_SLOWMO;
     } else if (event.code === 'Delete' || event.code === 'Backspace') {
       if (!event.repeat) actions |= ACTION_CLEAR;
     } else return;
@@ -82,8 +96,8 @@ export function createInput(canvas) {
     mouse.down = true;
     mouse.dragX = p.x;
     mouse.dragY = p.y;
-    // A beam starts as a drag; every other tool places on the matching click.
-    mouse.dragging = tool === TOOL_BEAM || tool === TOOL_STEEL;
+    // A beam, spring or rope starts as a drag; every other tool places on the matching click.
+    mouse.dragging = tool === TOOL_BEAM || tool === TOOL_STEEL || tool === TOOL_SPRING || tool === TOOL_ROPE;
     event.preventDefault();
   });
   canvas.addEventListener('pointermove', (event) => {

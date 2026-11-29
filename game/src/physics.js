@@ -181,9 +181,10 @@ export function createPhysics() {
    * Advance the world one fixed step. Returns what happened this step: the
    * constraints that snapped, and the hardest impacts (particle, speed) for
    * sound and dust. `drive` is an optional function(particle) that adds a
-   * horizontal push to a particle (the cart's motor).
+   * horizontal push to a particle (the cart's motor). `gravity` is the
+   * vertical acceleration, normally GRAVITY; negative flips the world up.
    */
-  function step(dt, drive) {
+  function step(dt, drive, gravity = GRAVITY) {
     const broken = [];
     const impacts = [];
     const dt2 = dt * dt;
@@ -197,7 +198,7 @@ export function createPhysics() {
       p.px = p.x;
       p.py = p.y;
       let ax = p.pushX;
-      let ay = GRAVITY + p.pushY;
+      let ay = gravity + p.pushY;
       if (drive) {
         const d = drive(p);
         if (d) ax += d;
