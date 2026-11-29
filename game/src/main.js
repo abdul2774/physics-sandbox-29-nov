@@ -45,7 +45,7 @@ function saveBest(value) {
 }
 
 // The playtest hooks into this: the world and the input, live.
-window.__beamworks = { world, trace: [] };
+window.__beamworks = { world };
 
 function runShot(name) {
   const scene = stageShot(name, world);
@@ -100,7 +100,6 @@ function runGame() {
     if (drag.x1 < 150) return;
     const material = drag.tool === TOOL_STEEL ? 'steel' : 'wood';
     const result = world.placeBeam(drag.x1, drag.y1, drag.x2, drag.y2, material);
-    window.__beamworks.trace.push({ drag, result: result.ok ? 'ok' : result.reason, beamsUsed: world.state.beamsUsed });
     if (result.ok) audio.click();
     else world.say(result.reason, 2);
   }

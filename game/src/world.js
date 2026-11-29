@@ -36,8 +36,6 @@ export function createWorld(random) {
     starLineY: 0,
     parts: [],
     fx: [],
-    /** Every beam that snapped, with its strain and endpoints (diagnostics). */
-    breakLog: [],
     clouds: [],
     hills: [],
   };
@@ -431,14 +429,7 @@ export function createWorld(random) {
 
     // Broken beams burst into chips and cost their part.
     const brokeParts = [];
-    for (const { constraint, strain } of broken) {
-      state.breakLog.push({
-        kind: constraint.kind,
-        strain: +strain.toFixed(3),
-        a: [Math.round(constraint.a.x), Math.round(constraint.a.y)],
-        b: [Math.round(constraint.b.x), Math.round(constraint.b.y)],
-        rest: Math.round(constraint.rest),
-      });
+    for (const { constraint } of broken) {
       for (const part of state.parts) {
         if (!part.broken && part.constraints.includes(constraint)) {
           part.broken = true;
