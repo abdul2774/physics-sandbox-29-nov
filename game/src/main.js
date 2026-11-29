@@ -3,7 +3,7 @@
 // and the renderer paints what is there. The game moves between five screens:
 // title, play, paused, level clear and level failed.
 //
-// ?seed=N fixes the scenery and the quake. ?shot=bridge|tower|collapse|sandbox
+// ?seed=N fixes the scenery and the quake. ?shot=skyline|bridge|tower|collapse|sandbox
 // (with &seed=N) stages that scene instead of running the loop, paints it twice
 // and sets window.__shotReady for a screenshot.
 import { BEST_KEY, FIELD, STEP, TOOL_BEAM, TOOL_STEEL, TOOL_BALL, TOOL_CRATE, TOOL_WRECKER, TOOL_ERASE, TOOL_SPRING, TOOL_ROPE, TOOL_WHEEL, TOOL_PIN, TOOL_BOMB, BEAM } from './config.js';

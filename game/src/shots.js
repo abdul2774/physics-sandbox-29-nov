@@ -146,11 +146,67 @@ function stageSandbox(world) {
 }
 
 /**
- * Set `world` to the named scene (bridge, tower, collapse or sandbox; any other
- * name is the bridge) and return the screen to draw over it and the best score
- * to show.
+ * The v3 cover: a full-height skyline on the tower level — a braced crane on
+ * the left, the X-braced scaffold tower in the middle with its spire past the
+ * star, and a crate stack on the right with a bomb at its foot. Caught 20
+ * steps after the bomb goes off: crates mid-flight, chips in the air, the
+ * wrecking ball mid-swing at the tower, two balls dropping high, the hold
+ * timer counting down. The bomb sits far enough right that its 280 px blast
+ * never reaches the tower.
+ */
+function stageSkyline(world) {
+  world.reset(1);
+  // Crane, left: an A-frame mast (two legs meeting at the top, so the frame
+  // is a triangle) with a spire past the star. No jib: one sticking out to
+  // the side tips the frame onto the tower (tried twice, both times it fell).
+  world.placeBeam(280, 664, 300, 450, 'wood');
+  world.placeBeam(300, 450, 320, 250, 'wood');
+  world.placeBeam(360, 664, 340, 450, 'wood');
+  world.placeBeam(340, 450, 320, 250, 'wood');
+  world.placeBeam(320, 250, 320, 90, 'wood');
+  // The scaffold tower, centre (the v2 tower, proven to stand): X-braced,
+  // two bays, the top chord split so the spire shares a joint, the spire
+  // past the star line.
+  world.placeBeam(520, 664, 520, 520, 'wood');
+  world.placeBeam(520, 520, 520, 380, 'wood');
+  world.placeBeam(680, 664, 680, 520, 'wood');
+  world.placeBeam(680, 520, 680, 380, 'wood');
+  world.placeBeam(520, 380, 600, 380, 'wood');
+  world.placeBeam(600, 380, 680, 380, 'wood');
+  world.placeBeam(520, 520, 680, 520, 'wood');
+  world.placeBeam(520, 520, 680, 380, 'wood');
+  world.placeBeam(680, 520, 520, 380, 'wood');
+  world.placeBeam(600, 380, 600, 130, 'wood');
+  // Crate stack, right: eight high, a ball on top, a bomb at its foot, a
+  // wheel rolling in from the far right.
+  const cx = 950;
+  for (let i = 0; i < 8; i += 1) {
+    world.placeCrate(cx, 664 - 17 - i * 34);
+  }
+  world.placeBall(cx, 376);
+  world.placeBomb(970, 630);
+  world.placeWheel(1140, 640);
+  // Start the test: the spire touches the star, Skyhook completes, the hold
+  // timer runs. The bomb's fuse (1.5 s) starts ticking now.
+  world.startTest();
+  runFor(world, 75);
+  // The wrecking ball swings in at the tower; two balls drop high in the air.
+  world.placeWrecker(760);
+  world.placeBall(720, 150);
+  world.placeBall(1100, 190);
+  // The bomb went off at step 90; catch the frame 20 steps later — crates
+  // mid-flight, chips in the air, the ball still mid-swing.
+  runFor(world, 35);
+  return { screen: SCREEN_PLAY, best: 0 };
+}
+
+/**
+ * Set `world` to the named scene (skyline, bridge, tower, collapse or
+ * sandbox; any other name is the bridge) and return the screen to draw over
+ * it and the best score to show.
  */
 export function stageShot(name, world) {
+  if (name === 'skyline') return stageSkyline(world);
   if (name === 'tower') return stageTower(world);
   if (name === 'collapse') return stageCollapse(world);
   if (name === 'sandbox') return stageSandbox(world);
